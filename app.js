@@ -279,7 +279,7 @@ async function doRender() {
 }
 
 async function renderHome() {
-  $("title").textContent = "経費";
+  $("title").textContent = "Slip";
   const notice = $("setup-notice");
   notice.hidden = !!template;
   notice.replaceChildren(

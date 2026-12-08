@@ -1,6 +1,6 @@
 {
-  "name": "経費",
-  "short_name": "経費",
+  "name": "Slip",
+  "short_name": "Slip",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

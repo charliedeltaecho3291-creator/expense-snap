@@ -164,3 +164,7 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 .bar-btn { justify-self: end; color: var(--accent); }
 .bar-back { justify-self: start; color: var(--ink); }
 .bar-back[hidden], .bar-btn[hidden] { display: none; }
+
+/* 月の行は「読み取り中」「要確認」が並んでも切れないように折り返す */
+#months .row .name { white-space: normal; }
+#months .badge { margin-top: 2px; }
