@@ -195,7 +195,14 @@ let placesCache = [];
 const refreshPlaces = async () => (placesCache = pastPlaces(await db.all()));
 const dFrom = placeField($("d-from"), $("sd-from"), { history: () => placesCache });
 const dTo = placeField($("d-to"), $("sd-to"), { history: () => placesCache });
+// メモの画面は1つずつ順番に開く（前の画面の「閉じた」知らせが、次の画面の答えとして読まれないように）
+let dialogChain = Promise.resolve();
 function memoDialog(file) {
+  const run = dialogChain.then(() => openMemoDialog(file));
+  dialogChain = run.catch(() => {});
+  return run;
+}
+function openMemoDialog(file) {
   return new Promise((resolve) => {
     const d = $("memo-dialog");
     const wrap = $("memo-preview-wrap");

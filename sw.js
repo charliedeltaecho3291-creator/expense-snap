@@ -1,6 +1,6 @@
 // 自分のファイル：まずネット（4秒まで）→ だめなら端末の保存分。
 // 読み取り用の部品（cdn.jsdelivr.net・esm.sh）：端末の保存分を優先（一度取れば、ネットなしでも読める）。
-const VERSION = "v10";
+const VERSION = "v11";
 const CACHE = "expense-" + VERSION;
 const SHELL = ["./", "index.html", "style.css", "app.js", "xlsx-fill.js", "reader-local.js", "reader-claude.js", "places.js", "stations.json",
   "vendor/jszip.min.js", "vendor/jspdf.umd.min.js", "manifest.json", "icon-192.png", "apple-touch-icon.png"];
