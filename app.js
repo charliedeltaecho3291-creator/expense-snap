@@ -615,3 +615,18 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   await render();
   retryPending();
 })();
+
+// あとから確認画面でメモを書き直したら、内容（Description）の「(メモ)」も合わせる
+{
+  let before = "";
+  $("f-memo").addEventListener("focus", () => (before = $("f-memo").value.trim()));
+  $("f-memo").addEventListener("change", () => {
+    const memo = $("f-memo").value.trim();
+    const d = $("f-description");
+    let base = d.value.trim();
+    if (before && base.endsWith(`(${before})`)) base = base.slice(0, -before.length - 2).trim();
+    d.value = memo ? (base ? `${base} (${memo})` : memo) : base;
+    if (form.section === "entertainment" && (!$("f-attendees").value.trim() || $("f-attendees").value.trim() === before)) $("f-attendees").value = memo;
+    before = memo;
+  });
+}
