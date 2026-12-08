@@ -279,7 +279,7 @@ async function doRender() {
 }
 
 async function renderHome() {
-  $("title").textContent = "Slip";
+  $("title").textContent = "Snapense";
   const notice = $("setup-notice");
   notice.hidden = !!template;
   notice.replaceChildren(
