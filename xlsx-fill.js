@@ -100,17 +100,31 @@ class Sheet {
     cell.appendChild(v);
   }
 
+  // 文字は共有文字列（sharedStrings）に入れる。iPhone のプレビューは「セルの中に直接書いた文字」を表示しないことがあるため
   setString(ref, s) {
     const cell = this.ensureCell(ref);
     this.clearValue(cell);
     if (s === "" || s == null) return;
-    cell.setAttribute("t", "inlineStr");
-    const is = this.doc.createElementNS(NS, "is");
-    const t = this.doc.createElementNS(NS, "t");
-    t.setAttribute("xml:space", "preserve");
-    t.textContent = s;
-    is.appendChild(t);
-    cell.appendChild(is);
+    cell.setAttribute("t", "s");
+    const v = this.doc.createElementNS(NS, "v");
+    v.textContent = String(this.addShared(s));
+    cell.appendChild(v);
+  }
+
+  addShared(s) {
+    let i = this.shared.indexOf(s);
+    if (i < 0) {
+      i = this.shared.length;
+      this.shared.push(s);
+      (this.added ||= []).push(s);
+    }
+    return i;
+  }
+
+  number(ref) {
+    const c = this.getCell(ref);
+    const v = c?.getElementsByTagNameNS(NS, "v")[0];
+    return v && !c.getAttribute("t") ? Number(v.textContent) : null;
   }
 
   // 式はそのまま残し、表示用の値（キャッシュ）だけ書き換える
@@ -156,6 +170,45 @@ async function openWorkbook(buffer) {
     sheets[s.getAttribute("name")] = path;
   }
   return { zip, wbDoc, shared, sheets };
+}
+
+// 共有文字列の表に、新しく使った文字を書き足す
+async function saveShared(wb, added) {
+  const path = "xl/sharedStrings.xml";
+  let doc;
+  const f = wb.zip.file(path);
+  if (f) doc = parseXml(await f.async("string"));
+  else {
+    doc = parseXml(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="${NS}" count="0" uniqueCount="0"></sst>`);
+    // 新しく作るときは、ブックの関係と種類の一覧にも足す
+    const rels = parseXml(await wb.zip.file("xl/_rels/workbook.xml.rels").async("string"));
+    const rel = rels.createElementNS(NS_PKG_REL, "Relationship");
+    rel.setAttribute("Id", "rIdSharedStrings");
+    rel.setAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings");
+    rel.setAttribute("Target", "sharedStrings.xml");
+    rels.documentElement.appendChild(rel);
+    wb.zip.file("xl/_rels/workbook.xml.rels", serialize(rels));
+    const ct = parseXml(await wb.zip.file("[Content_Types].xml").async("string"));
+    const CT = "http://schemas.openxmlformats.org/package/2006/content-types";
+    const o = ct.createElementNS(CT, "Override");
+    o.setAttribute("PartName", "/xl/sharedStrings.xml");
+    o.setAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml");
+    ct.documentElement.appendChild(o);
+    wb.zip.file("[Content_Types].xml", serialize(ct));
+  }
+  const root = doc.documentElement;
+  for (const s of added) {
+    const si = doc.createElementNS(NS, "si");
+    const t = doc.createElementNS(NS, "t");
+    t.setAttribute("xml:space", "preserve");
+    t.textContent = s;
+    si.appendChild(t);
+    root.appendChild(si);
+  }
+  const unique = root.getElementsByTagNameNS(NS, "si").length;
+  root.setAttribute("uniqueCount", String(unique));
+  root.setAttribute("count", String(Math.max(Number(root.getAttribute("count") || 0) + added.length, unique)));
+  wb.zip.file(path, serialize(doc));
 }
 
 async function loadSheet(wb, name) {
@@ -287,7 +340,38 @@ export async function fillTemplate(buffer, rows, info) {
     }
   }
 
+  // SUMIF（税率別・プロジェクト別の集計）の表示用の値
+  const colVals = (col, a, b) => {
+    const out = [];
+    for (let r = a; r <= b; r++) out.push([r, sheet.number(`${col}${r}`) ?? sheet.text(`${col}${r}`)]);
+    return out;
+  };
+  for (let r = 1; r <= sheet.maxRow(); r++) {
+    for (const col of ["S", "T", "U"]) {
+      const f = sheet.formula(`${col}${r}`);
+      const m = /^\+?SUMIF\(\$?([A-Z])\$?(\d+):\$?[A-Z]\$?(\d+),\s*\$?([A-Z])\$?(\d+),\s*\$?K\$?(\d+):\$?K\$?(\d+)\)$/i.exec(f);
+      if (!m) continue;
+      const key = sheet.number(`${m[4]}${m[5]}`) ?? sheet.text(`${m[4]}${m[5]}`);
+      let total = 0;
+      for (const [row, val] of colVals(m[1], Number(m[2]), Number(m[3]))) {
+        if (val !== "" && val !== null && String(val) === String(key)) total += kValues[row] || 0;
+      }
+      kValues[`${col}${r}`] = total;
+      sheet.setCachedNumber(`${col}${r}`, total);
+    }
+  }
+  for (let r = 1; r <= sheet.maxRow(); r++) {
+    for (const col of ["S", "T", "U"]) {
+      const m = /^\+?SUM\(([A-Z])(\d+):([A-Z])(\d+)\)$/i.exec(sheet.formula(`${col}${r}`));
+      if (!m || m[1] !== col) continue;
+      let total = 0;
+      for (let x = Number(m[2]); x <= Number(m[4]); x++) total += kValues[`${col}${x}`] || 0;
+      sheet.setCachedNumber(`${col}${r}`, total);
+    }
+  }
+
   wb.zip.file(sheet.path, serialize(sheet.doc));
+  if (sheet.added?.length) await saveShared(wb, sheet.added);
   // Excel で開いたときは全部計算し直してもらう
   let calcPr = wb.wbDoc.getElementsByTagNameNS(NS, "calcPr")[0];
   if (!calcPr) {
