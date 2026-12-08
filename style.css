@@ -66,7 +66,7 @@ main { padding: 12px 12px calc(110px + var(--safe-bottom)); max-width: 640px; ma
 .capture { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; justify-content: center;
   padding: 10px 12px calc(10px + var(--safe-bottom)); background: linear-gradient(transparent, var(--bg) 30%); }
 .capture .shoot { flex: 0 1 240px; min-height: 56px; font-size: 18px; border-radius: 28px;
-  background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(31,78,95,.3); }
+  background: var(--accent); border-color: var(--accent); color: #fff; }
 .capture .pick { min-height: 56px; border-radius: 28px; }
 
 .form { display: grid; gap: 12px; background: var(--card); border-radius: 12px; padding: 14px; }
