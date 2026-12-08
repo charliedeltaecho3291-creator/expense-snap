@@ -565,12 +565,11 @@ $("settle").addEventListener("click", async () => {
 
 function showSavePanel(month, files) {
   const panel = $("save-panel");
-  const saved = new Set();
-  const button = (file, label) => {
-    const b = el("button", { type: "button", class: "btn primary" }, label);
+  // ファイルはもう出来ているので、ボタンを押した直後に共有が始まる（iPhone に断られない）
+  const button = (list, label, primary) => {
+    const b = el("button", { type: "button", class: primary ? "btn primary" : "btn" }, label);
     b.addEventListener("click", async () => {
-      if (await shareFiles([file], file.name)) {
-        saved.add(file.name);
+      if (await shareFiles(list, `${monthLabel(month)}の経費精算`)) {
         b.textContent = "✓ " + label;
         b.classList.remove("primary");
         const settled = (await db.kvGet("settled")) || {};
@@ -581,8 +580,10 @@ function showSavePanel(month, files) {
     return b;
   };
   panel.replaceChildren(
-    el("div", {}, "できました。1つずつ「ファイルに保存」してください。"),
-    el("div", { class: "actions" }, button(files[0], "① エクセルを保存"), button(files[1], "② PDF を保存")),
+    el("div", {}, "できました。「Save to Files」で保存してください。"),
+    el("div", { class: "actions" }, button(files, "エクセルと PDF をまとめて保存", true)),
+    el("div", { class: "hint save-one" }, "片方しか入らなかったときは、1つずつ："),
+    el("div", { class: "actions" }, button([files[0]], "エクセルだけ"), button([files[1]], "PDF だけ")),
   );
   panel.dataset.month = month;
   panel.hidden = false;
