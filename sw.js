@@ -1,6 +1,6 @@
 // 自分のファイル：まずネット（4秒まで）→ だめなら端末の保存分。
 // 読み取り用の部品（cdn.jsdelivr.net・esm.sh）：端末の保存分を優先（一度取れば、ネットなしでも読める）。
-const VERSION = "v14";
+const VERSION = "v15";
 const CACHE = "expense-" + VERSION;
 const SHELL = ["./", "index.html", "style.css", "app.js", "xlsx-fill.js", "reader-local.js", "reader-claude.js", "places.js", "stations.json",
   "vendor/jszip.min.js", "vendor/jspdf.umd.min.js", "manifest.json", "icon-192.png", "apple-touch-icon.png"];
@@ -20,7 +20,9 @@ self.addEventListener("fetch", (e) => {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);
       try {
-        const res = await Promise.race([fetch(req), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 4000))]);
+        // GitHub Pages は10分ほどブラウザに覚えさせるので、毎回「新しいか」を確かめてから使う
+        const fresh = fetch(new Request(req.url, { cache: "no-cache", credentials: "same-origin" }));
+        const res = await Promise.race([fresh, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 4000))]);
         if (res.ok) cache.put(req, res.clone());
         return res;
       } catch {
