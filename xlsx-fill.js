@@ -140,6 +140,26 @@ class Sheet {
     v.textContent = String(n);
   }
 
+  // 式の表示用の値を文字で（「-」など）
+  setCachedString(ref, str) {
+    const cell = this.getCell(ref);
+    if (!cell || !cell.getElementsByTagNameNS(NS, "f")[0]) return;
+    cell.setAttribute("t", "str");
+    let v = cell.getElementsByTagNameNS(NS, "v")[0];
+    if (!v) {
+      v = this.doc.createElementNS(NS, "v");
+      cell.appendChild(v);
+    }
+    v.textContent = str;
+  }
+
+  // 値だけ消す（式・書式・入力規則は残す）
+  clear(ref) {
+    const cell = this.getCell(ref);
+    if (!cell || cell.getElementsByTagNameNS(NS, "f")[0]) return;
+    this.clearValue(cell);
+  }
+
   maxRow() {
     const rows = [...this.sheetData.getElementsByTagNameNS(NS, "row")];
     return rows.length ? Number(rows[rows.length - 1].getAttribute("r")) : 0;
@@ -271,7 +291,12 @@ export async function inspectTemplate(buffer) {
       if (code) sec.codes[name] = code;
     }
   }
-  return { sections, employeeName: report.text("G3").trim(), businessUnit: report.text("G5").trim() };
+  // 前の月の入力が残っている行の数（精算のときは自動で消す）
+  let leftover = 0;
+  for (const sec of Object.values(sections)) {
+    for (let r = sec.first; r <= sec.last; r++) if (report.text(`E${r}`) || report.text(`K${r}`)) leftover++;
+  }
+  return { sections, leftover, employeeName: report.text("G3").trim(), businessUnit: report.text("G5").trim() };
 }
 
 // 行（rows）を書き込んだ .xlsx の Blob を返す
@@ -283,6 +308,17 @@ export async function fillTemplate(buffer, rows, info) {
   const next = Object.fromEntries(Object.entries(sections).map(([k, s]) => [k, s.first]));
   const overflow = [];
   const kValues = {};
+
+  // 書式に前の月の入力が残っていても、表の行を空にしてから書く
+  const INPUT_COLS = ["C", "D", "E", "F", "G", "H", "I", "K", "N", "O", "P"];
+  for (const sec of Object.values(sections)) {
+    for (let r = sec.first; r <= sec.last; r++) {
+      for (const col of INPUT_COLS) sheet.clear(`${col}${r}`);
+      sheet.setCachedString(`J${r}`, "-");
+    }
+  }
+  sheet.clear("I3");
+  sheet.clear("I5");
 
   const dates = rows.map((r) => r.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   if (dates.length) {

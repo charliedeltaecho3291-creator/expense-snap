@@ -548,7 +548,8 @@ async function renderSettings() {
   $("self-name").value = s.selfName || "";
   $("model").value = s.model || "claude-opus-5-5";
   $("tpl-status").textContent = template
-    ? `読み込み済み：${template.fileName}（${template.info.employeeName || "名前なし"}）`
+    ? `読み込み済み：${template.fileName}（${template.info.employeeName || "名前なし"}）` +
+      (template.info.leftover ? `\n※ この書式には前の入力が ${template.info.leftover} 行残っています。精算のときは自動で消して、今月の分だけを入れます。` : "")
     : "まだ読み込んでいません";
   $("tpl-status").style.color = template ? "var(--muted)" : "";
 }
