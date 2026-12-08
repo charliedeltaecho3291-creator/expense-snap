@@ -104,3 +104,5 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .ocr[hidden] { display: none; }
 .r-image-wrap:empty { display: none; }
 .capture[hidden] { display: none; }
+.save-panel { margin-top: 16px; }
+.save-panel .actions { margin-top: 10px; }

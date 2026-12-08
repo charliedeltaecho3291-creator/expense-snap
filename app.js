@@ -303,6 +303,7 @@ async function renderMonth() {
             el("div", { class: "sub" }, [r.category, r.description].filter(Boolean).join("・") || r.memo || "")),
           el("span", { class: "amount" }, yen(r.amount))))),
   );
+  if ($("save-panel").dataset.month !== m) $("save-panel").hidden = true;
   const settled = (await db.kvGet("settled")) || {};
   $("settled-at").hidden = !settled[m];
   $("settled-at").textContent = settled[m] ? `前回の精算：${settled[m]}` : "";
@@ -486,10 +487,14 @@ $("tpl-file").addEventListener("change", async (e) => {
 });
 
 // ---------- 精算（エクセル＋PDF） ----------
+// 共有シート（「ファイルに保存」）で渡す。ボタンを押した直後に呼ぶこと（iPhone は時間がたつと共有を断る）
 async function shareFiles(files, title) {
-  if (navigator.canShare?.({ files })) {
+  // エクセルの形式が共有できないときは、汎用の形式にして渡し直す
+  const variants = [files, files.map((f) => new File([f], f.name, { type: "application/octet-stream" }))];
+  for (const fs of variants) {
+    if (!navigator.canShare?.({ files: fs })) continue;
     try {
-      await navigator.share({ files, title });
+      await navigator.share({ files: fs, title });
       return true;
     } catch (e) {
       if (e.name === "AbortError") return false;
@@ -548,13 +553,8 @@ $("settle").addEventListener("click", async () => {
       new File([pdf], `${ym}_Receipts${suffix}.pdf`, { type: "application/pdf" }),
     ];
     if (overflow.length) alert(`書式の行が足りず、Ref ${overflow.join(", ")} は書き込めませんでした`);
-    const ok = await shareFiles(files, `${monthLabel(m)}の経費精算`);
-    if (ok) {
-      const settled = (await db.kvGet("settled")) || {};
-      settled[m] = new Date().toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-      await db.kvSet("settled", settled);
-      render();
-    }
+    // 作るのに時間がかかると iPhone が共有を断るので、保存はボタンを1つずつ押してもらう
+    showSavePanel(m, files);
   } catch (e) {
     alert("作成できませんでした：" + e.message);
   } finally {
@@ -562,6 +562,32 @@ $("settle").addEventListener("click", async () => {
     btn.textContent = "精算する（エクセル＋PDF）";
   }
 });
+
+function showSavePanel(month, files) {
+  const panel = $("save-panel");
+  const saved = new Set();
+  const button = (file, label) => {
+    const b = el("button", { type: "button", class: "btn primary" }, label);
+    b.addEventListener("click", async () => {
+      if (await shareFiles([file], file.name)) {
+        saved.add(file.name);
+        b.textContent = "✓ " + label;
+        b.classList.remove("primary");
+        const settled = (await db.kvGet("settled")) || {};
+        settled[month] = new Date().toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+        await db.kvSet("settled", settled);
+      }
+    });
+    return b;
+  };
+  panel.replaceChildren(
+    el("div", {}, "できました。1つずつ「ファイルに保存」してください。"),
+    el("div", { class: "actions" }, button(files[0], "① エクセルを保存"), button(files[1], "② PDF を保存")),
+  );
+  panel.dataset.month = month;
+  panel.hidden = false;
+  panel.scrollIntoView({ behavior: "smooth", block: "center" });
+}
 
 $("export-photos").addEventListener("click", async () => {
   const rows = sortForReport((await db.all()).filter((r) => r.month === view.month));
