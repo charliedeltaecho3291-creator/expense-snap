@@ -1,16 +1,20 @@
 :root {
-  --ink: #1d2427;
-  --muted: #66737a;
-  --line: #dde3e6;
-  --bg: #f4f6f7;
-  --card: #fff;
-  --accent: #1f4e5f;
-  --accent-soft: #e3edf0;
-  --warn: #9a5b00;
-  --warn-soft: #fff3dc;
-  --danger: #b3261e;
+  /* グラファイト：真っ黒でない濃いグレーに、控えめなミント（2026-12-08 ユーザーが選んだ案 3d） */
+  --ink: #f2f4f5;
+  --muted: #a0a8ae;
+  --line: #3a3f44;
+  --bg: #1c1f22;
+  --card: #272b2f;
+  --field: #1f2326;
+  --accent: #5ee0a8;
+  --on-accent: #0f2a1e;
+  --accent-soft: #24392f;
+  --warn: #ffcf70;
+  --warn-soft: #3a3222;
+  --danger: #ff7b72;
   --safe-top: env(safe-area-inset-top);
   --safe-bottom: env(safe-area-inset-bottom);
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink);
@@ -118,3 +122,39 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .guest .del { border: 0; background: none; color: var(--muted); font-size: 20px; }
 #memo-dialog .form { max-height: 88vh; overflow: auto; }
 .memo-preview { max-height: 26vh; }
+
+/* ---- グラファイトの見た目（色以外の形） ---- */
+.bar { background: rgba(28,31,34,.92); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-bottom: 0; }
+.bar h1 { font-size: 18px; }
+.list { border-radius: 14px; }
+.list li + li { border-top-color: #33383d; }
+.row .folder { border-radius: 10px; background: #33383d; color: var(--accent); }
+.row .thumb { border-radius: 8px; }
+.row .amount { font-size: 17px; }
+.month-summary { background: linear-gradient(135deg, #2b3a33, var(--card) 70%); border: 1px solid #3d5a4c; border-radius: 14px; padding: 18px 16px; margin-bottom: 12px; }
+.month-summary .total { font-size: 32px; }
+.checks { border-radius: 14px; }
+.btn { border-radius: 12px; background: var(--card); border-color: transparent; color: var(--ink); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.danger { color: var(--danger); }
+.capture { background: linear-gradient(transparent, var(--bg) 35%); }
+.capture .shoot { border-radius: 16px; background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.capture .pick { border-radius: 16px; background: var(--card); color: var(--ink); border-color: transparent; }
+.form { border-radius: 14px; }
+.form input, .form textarea, .form select { background: var(--field); border-color: var(--line); color: var(--ink); border-radius: 10px; }
+.form input::placeholder, .form textarea::placeholder { color: #6f787e; }
+.form input:focus, .form textarea:focus, .form select:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.chip { border-radius: 10px; background: var(--field); border-color: var(--line); color: var(--ink); }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.chips.small .chip { background: var(--accent-soft); color: var(--accent); }
+.chip small { color: #8fb3a3; }
+.chip.on small { color: var(--on-accent); }
+.r-image, .memo-preview { background: var(--field); }
+.notice { background: var(--accent-soft); color: #c8f3df; }
+.toast { background: #f2f4f5; color: #1c1f22; }
+dialog { background: var(--card); color: var(--ink); }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+.guest .del { color: var(--muted); }
+/* カードの中のボタンは、カードと同じ色だと見えないので一段暗く */
+.form .btn:not(.primary), dialog .btn:not(.primary), .notice .btn:not(.primary), .save-panel .btn:not(.primary) { background: var(--field); border-color: var(--line); }
+.form .file-btn { justify-content: center; }
