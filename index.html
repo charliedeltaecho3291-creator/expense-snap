@@ -52,7 +52,6 @@
     <div id="r-image-wrap" class="r-image-wrap"></div>
     <div class="status" id="r-status"></div>
     <form id="r-form" class="form">
-      <label>メモ（経路・相手・目的など）<textarea id="f-memo" rows="2" placeholder="例：新橋→白金高輪　／　A社 山田様と会食"></textarea></label>
       <div class="field"><span>表</span><div class="chips" id="c-section"></div></div>
       <div class="field"><span>区分（Category）</span><div class="chips" id="c-category"></div></div>
       <div id="l-route" class="sub-block">
@@ -77,6 +76,7 @@
       <label>Destination / Location<input id="f-location" type="text"></label>
       <div class="chips small" id="s-location"></div>
       <div class="field"><span>消費税率</span><div class="chips" id="c-tax"></div></div>
+      <label>備考（自分用のメモ。エクセルには入りません）<textarea id="f-memo" rows="2" placeholder="例：A社と打合せの帰り"></textarea></label>
       <p class="note" id="r-note"></p>
       <details id="r-ocr" class="ocr"><summary>読み取った文字を見る</summary><pre id="r-ocr-text"></pre></details>
       <div class="actions">
@@ -130,7 +130,7 @@
       <label>到着<input id="d-to" type="text" autocomplete="off" placeholder="駅名・場所"></label>
       <div class="chips small" id="sd-to"></div>
     </div>
-    <label>メモ（任意）<textarea id="memo-text" rows="2" placeholder="例：A社 山田様と会食"></textarea></label>
+    <label>備考（任意・自分用のメモ）<textarea id="memo-text" rows="2" placeholder="例：A社と打合せの帰り"></textarea></label>
     <div class="actions">
       <button value="save" class="btn primary">保存して読み取る</button>
       <button value="cancel" class="btn">やめる</button>

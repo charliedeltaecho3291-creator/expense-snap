@@ -719,10 +719,9 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   retryPending();
 })();
 
-// あとから確認画面でメモ・経路を書き直したら、内容（Description）の「( )」も合わせる
+// 経路を書き直したら、内容（Description）の「( )」も合わせる（備考はエクセルに入れない）
 function updateParen() {
-  const next = routeText({ from: fFrom.get(), to: fTo.get() }) || $("f-memo").value.trim();
+  const next = routeText({ from: fFrom.get(), to: fTo.get() });
   $("f-description").value = swapParen($("f-description").value, lastParen, next);
   lastParen = next;
 }
-$("f-memo").addEventListener("change", updateParen);

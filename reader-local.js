@@ -189,7 +189,6 @@ export function extract(raw, { sections, memo, year }) {
     const t = /(?<!\d)([01]?\d|2[0-3]):[0-5]\d(?!\d)/.exec(text);
     description = t && Number(t[1]) < 16 ? "Lunch" : t ? "Dinner" : "Meal";
   }
-  if (memo) description = g.desc ? `${g.desc} (${memo})` : memo;
   return {
     date,
     vendor,
@@ -198,7 +197,7 @@ export function extract(raw, { sections, memo, year }) {
     category: g.category,
     location: "Tokyo",
     description,
-    attendees: g.section === "entertainment" ? memo || "" : "",
+    attendees: "",
     amount,
     taxRate: findTax(text, amount),
     hotelNights: 0,
