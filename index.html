@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4e5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="経費">
+<title>経費</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/jszip.min.js" defer></script>
+<script src="vendor/jspdf.umd.min.js" defer></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <button class="bar-back" id="back" hidden aria-label="戻る">‹ 戻る</button>
+  <h1 id="title">経費</h1>
+  <button class="bar-btn" id="open-settings" aria-label="設定">設定</button>
+</header>
+
+<main>
+  <!-- ホーム：月ごとのフォルダ -->
+  <section id="view-home" class="view">
+    <div id="setup-notice" class="notice" hidden></div>
+    <ul id="months" class="list"></ul>
+    <p id="empty-home" class="empty" hidden>まだレシートがありません。<br>下の「撮影」から始めましょう。</p>
+  </section>
+
+  <!-- 月のフォルダ -->
+  <section id="view-month" class="view" hidden>
+    <div class="month-summary">
+      <div><span id="month-count"></span>件</div>
+      <div class="total" id="month-total"></div>
+    </div>
+    <div id="month-checks" class="checks" hidden></div>
+    <ul id="receipts" class="list"></ul>
+    <div class="actions">
+      <button class="btn primary" id="settle">精算する（エクセル＋PDF）</button>
+      <button class="btn" id="export-photos">写真を書き出す</button>
+    </div>
+    <p class="hint" id="settled-at" hidden></p>
+  </section>
+
+  <!-- レシート1枚 -->
+  <section id="view-receipt" class="view" hidden>
+    <div id="r-image-wrap" class="r-image-wrap"></div>
+    <div class="status" id="r-status"></div>
+    <form id="r-form" class="form">
+      <label>メモ（経路・相手・目的など）<textarea id="f-memo" rows="2" placeholder="例：新橋→白金高輪　／　A社 山田様と会食"></textarea></label>
+      <div class="field"><span>表</span><div class="chips" id="c-section"></div></div>
+      <div class="field"><span>区分（Category）</span><div class="chips" id="c-category"></div></div>
+      <label>金額（税込・円）<input id="f-amount" type="number" inputmode="numeric" min="0"></label>
+      <label>日付<input id="f-date" type="date"></label>
+      <label>支払先<input id="f-vendor" type="text"></label>
+      <label>内容（Reason / Description・英語）<input id="f-description" type="text"></label>
+      <div class="chips small" id="s-description"></div>
+      <div id="l-attendees">
+        <label>出席者（Clients / Individuals）<input id="f-attendees" type="text" placeholder="例：ABC : Yamada / XYZ : Suzuki"></label>
+        <div class="chips small" id="s-attendees"></div>
+      </div>
+      <label>Destination / Location<input id="f-location" type="text"></label>
+      <div class="chips small" id="s-location"></div>
+      <div class="field"><span>消費税率</span><div class="chips" id="c-tax"></div></div>
+      <p class="note" id="r-note"></p>
+      <details id="r-ocr" class="ocr"><summary>読み取った文字を見る</summary><pre id="r-ocr-text"></pre></details>
+      <div class="actions">
+        <button type="submit" class="btn primary">確認して保存</button>
+        <button type="button" class="btn" id="r-reread">Claude で読み直す（有料）</button>
+        <button type="button" class="btn danger" id="r-delete">削除</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- 設定 -->
+  <section id="view-settings" class="view" hidden>
+    <div class="form">
+      <h2>経費精算の書式</h2>
+      <p id="tpl-status" class="note"></p>
+      <label class="btn file-btn">書式（.xlsx）を読み込む<input id="tpl-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+      <p class="hint">書式はこの iPhone の中にだけ保存されます。</p>
+
+      <h2>読み取り</h2>
+      <p class="hint">ふだんは iPhone の中で読み取ります（無料）。下の API キーを入れると、レシートごとに「Claude で読み直す（有料・1枚 数円）」が使えます。入れなくても使えます。</p>
+      <label>Claude の API キー（任意）<input id="api-key" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
+      <label>Claude のモデル<select id="model">
+        <option value="claude-opus-5-5">Opus 5.5（いちばん正確・1枚 約4〜5円）</option>
+        <option value="claude-sonnet-5-5">Sonnet 5.5（約2円）</option>
+        <option value="claude-haiku-5-5">Haiku 5.5（1円未満）</option>
+      </select></label>
+      <button class="btn primary" id="save-settings">保存</button>
+      <p class="hint">API キーはこの iPhone の中にだけ保存されます。人に見せないでください。</p>
+    </div>
+  </section>
+</main>
+
+<div class="capture">
+  <label class="btn shoot">撮影<input id="camera" type="file" accept="image/*" capture="environment" hidden></label>
+  <label class="btn pick">写真から<input id="library" type="file" accept="image/*" multiple hidden></label>
+</div>
+
+<!-- 撮った直後のメモ -->
+<dialog id="memo-dialog">
+  <form method="dialog" class="form">
+    <div id="memo-preview-wrap"></div>
+    <label>メモ（任意）<textarea id="memo-text" rows="2" placeholder="例：新橋→白金高輪　／　A社 山田様と会食"></textarea></label>
+    <div class="actions">
+      <button value="save" class="btn primary">保存して読み取る</button>
+      <button value="cancel" class="btn">やめる</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+</body>
+</html>
