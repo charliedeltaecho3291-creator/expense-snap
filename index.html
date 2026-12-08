@@ -55,14 +55,24 @@
       <label>メモ（経路・相手・目的など）<textarea id="f-memo" rows="2" placeholder="例：新橋→白金高輪　／　A社 山田様と会食"></textarea></label>
       <div class="field"><span>表</span><div class="chips" id="c-section"></div></div>
       <div class="field"><span>区分（Category）</span><div class="chips" id="c-category"></div></div>
+      <div id="l-route" class="sub-block">
+        <label>出発<input id="f-from" type="text" autocomplete="off" placeholder="駅名・場所（例：日比谷）"></label>
+        <div class="chips small" id="s-from"></div>
+        <label>到着<input id="f-to" type="text" autocomplete="off" placeholder="駅名・場所（例：白金高輪）"></label>
+        <div class="chips small" id="s-to"></div>
+        <p class="hint">駅を候補から選ぶと、エクセルには英語の駅名が入ります。駅以外（ビル名など）は手で入れてください。</p>
+      </div>
       <label>金額（税込・円）<input id="f-amount" type="number" inputmode="numeric" min="0"></label>
       <label>日付<input id="f-date" type="date"></label>
       <label>支払先<input id="f-vendor" type="text"></label>
       <label>内容（Reason / Description・英語）<input id="f-description" type="text"></label>
       <div class="chips small" id="s-description"></div>
-      <div id="l-attendees">
-        <label>出席者（Clients / Individuals）<input id="f-attendees" type="text" placeholder="例：ABC : Yamada / XYZ : Suzuki"></label>
-        <div class="chips small" id="s-attendees"></div>
+      <div id="l-attendees" class="sub-block">
+        <span class="field-title">会食の相手（Clients / Individuals）</span>
+        <div id="guest-rows" class="guest-rows"></div>
+        <div class="chips small" id="s-guests"></div>
+        <button type="button" class="btn" id="add-guest">＋ 相手を追加</button>
+        <p class="hint" id="self-hint"></p>
       </div>
       <label>Destination / Location<input id="f-location" type="text"></label>
       <div class="chips small" id="s-location"></div>
@@ -84,6 +94,11 @@
       <p id="tpl-status" class="note"></p>
       <label class="btn file-btn">書式（.xlsx）を読み込む<input id="tpl-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
       <p class="hint">書式はこの iPhone の中にだけ保存されます。</p>
+
+      <h2>会食の出席者に入れる自分</h2>
+      <p class="hint">入れておくと、会食のレシートの出席者に毎回自動で入ります（例：XYZ : Suzuki）。</p>
+      <label>自分の会社（略称・英字）<input id="self-company" type="text" autocomplete="off" placeholder="例：XYZ"></label>
+      <label>自分の名前（英字）<input id="self-name" type="text" autocomplete="off" placeholder="例：Suzuki"></label>
 
       <h2>読み取り</h2>
       <p class="hint">ふだんは iPhone の中で読み取ります（無料）。下の API キーを入れると、レシートごとに「Claude で読み直す（有料・1枚 数円）」が使えます。入れなくても使えます。</p>
@@ -108,7 +123,14 @@
 <dialog id="memo-dialog">
   <form method="dialog" class="form">
     <div id="memo-preview-wrap"></div>
-    <label>メモ（任意）<textarea id="memo-text" rows="2" placeholder="例：新橋→白金高輪　／　A社 山田様と会食"></textarea></label>
+    <div class="sub-block">
+      <span class="field-title">タクシー・電車なら経路（任意）</span>
+      <label>出発<input id="d-from" type="text" autocomplete="off" placeholder="駅名・場所"></label>
+      <div class="chips small" id="sd-from"></div>
+      <label>到着<input id="d-to" type="text" autocomplete="off" placeholder="駅名・場所"></label>
+      <div class="chips small" id="sd-to"></div>
+    </div>
+    <label>メモ（任意）<textarea id="memo-text" rows="2" placeholder="例：A社 山田様と会食"></textarea></label>
     <div class="actions">
       <button value="save" class="btn primary">保存して読み取る</button>
       <button value="cancel" class="btn">やめる</button>

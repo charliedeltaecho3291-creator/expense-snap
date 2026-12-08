@@ -107,3 +107,14 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .save-panel { margin-top: 16px; }
 .save-panel .actions { margin-top: 10px; }
 .save-panel .save-one { margin-top: 12px; }
+.sub-block { display: grid; gap: 8px; }
+.sub-block[hidden] { display: none; }
+.field-title { font-size: 13px; color: var(--muted); }
+.chip small { display: block; font-size: 10px; color: var(--muted); font-weight: 400; line-height: 1.1; }
+.chips.small .chip { padding: 4px 10px; height: auto; }
+.guest-rows { display: grid; gap: 8px; }
+.guest { display: grid; grid-template-columns: 1fr 1fr 40px; gap: 6px; }
+.guest input { min-width: 0; }
+.guest .del { border: 0; background: none; color: var(--muted); font-size: 20px; }
+#memo-dialog .form { max-height: 88vh; overflow: auto; }
+.memo-preview { max-height: 26vh; }

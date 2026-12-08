@@ -1,6 +1,7 @@
 // 経費アプリ：撮影 → 読み取り → 月ごとのフォルダ → 精算（会社の書式のエクセル＋A4 の PDF）
 import { inspectTemplate, fillTemplate } from "./xlsx-fill.js";
 import { readLocally } from "./reader-local.js";
+import { placeField, pastPlaces, routeText, swapParen, attendeesText, parseAttendees, pastGuests, loadStations } from "./places.js";
 
 // ---------- 保存（IndexedDB） ----------
 const DB_NAME = "expense-app";
@@ -94,8 +95,11 @@ async function loadTemplate() {
   if (t) template = { ...t, info: await inspectTemplate(t.buffer) };
 }
 async function settings() {
-  return { apiKey: "", model: "claude-opus-5-5", ...((await db.kvGet("settings")) || {}) };
+  return { apiKey: "", model: "claude-opus-5-5", selfCompany: "", selfName: "", ...((await db.kvGet("settings")) || {}) };
 }
+const selfOf = (s) => (s.selfName ? { company: s.selfCompany || "", name: s.selfName } : null);
+// 会食の相手が入っているか（自分は数えない）
+const hasGuests = (r) => (r.guests ? r.guests.some((g) => g.company || g.name) : !!r.attendees);
 
 // ---------- 読み取り ----------
 // ふだんは iPhone の中で読む。useClaude のときだけ Claude（API・有料）で読む
@@ -122,11 +126,21 @@ async function readReceipt(id, { useClaude = false } = {}) {
   await db.put(r);
   render();
   try {
-    const args = { image: r.image, memo: r.memo, sections: template.info.sections, year: new Date().getFullYear() };
+    const rt = routeText(r.route);
+    const memo = [r.memo, rt && `経路 ${rt}`].filter(Boolean).join("／");
+    const args = { image: r.image, memo: useClaude ? memo : r.memo, sections: template.info.sections, year: new Date().getFullYear() };
     const data = useClaude
       ? await (await import("./reader-claude.js")).readWithClaude({ ...args, apiKey: s.apiKey, model: s.model })
       : await readLocally(args);
     const cur = (await db.get(id)) || r;
+    // 経路を選んであれば、内容欄の「( )」はメモより経路を優先
+    if (rt && !useClaude) data.description = swapParen(data.description, r.memo, rt);
+    if (rt && data.section === "other" && !data.category) {
+      data.section = "travel";
+      data.category = (template.info.sections.travel?.categories || []).find((c) => /taxi/i.test(c)) || "";
+      if (!data.description || data.description.startsWith("(")) data.description = swapParen("Taxi", "", rt);
+    }
+    if (cur.guests && data.section === "entertainment") delete data.attendees;
     Object.assign(cur, data, { status: "done", error: "" });
     if (isDate(cur.date)) cur.month = cur.date.slice(0, 7);
     cur.name = `${isDate(cur.date) ? cur.date : today()}_${safeName(cur.vendorShort || cur.vendor) || "レシート"}`;
@@ -157,17 +171,18 @@ window.addEventListener("online", retryPending);
 async function addPhotos(files, askMemo) {
   for (const file of files) {
     let memo = "";
+    let route = null;
     if (askMemo) {
       const res = await memoDialog(file);
       if (res === null) continue;
-      memo = res;
+      ({ memo, route } = res);
     }
     const image = await shrink(file, 1600);
     const thumb = await shrink(file, 240);
     const now = today();
     const r = {
       id: newId(), createdAt: Date.now(), month: now.slice(0, 7), name: `${now}_読み取り中`,
-      image, thumb, memo, status: "pending",
+      image, thumb, memo, route, status: "pending",
       date: "", vendor: "", vendorShort: "", section: "other", category: "", location: "",
       description: "", attendees: "", amount: 0, taxRate: "不明", hotelNights: 0, note: "", confidence: "",
     };
@@ -176,13 +191,26 @@ async function addPhotos(files, askMemo) {
     readReceipt(r.id);
   }
 }
+let placesCache = [];
+const refreshPlaces = async () => (placesCache = pastPlaces(await db.all()));
+const dFrom = placeField($("d-from"), $("sd-from"), { history: () => placesCache });
+const dTo = placeField($("d-to"), $("sd-to"), { history: () => placesCache });
 function memoDialog(file) {
   return new Promise((resolve) => {
     const d = $("memo-dialog");
     const wrap = $("memo-preview-wrap");
     wrap.replaceChildren(el("img", { class: "memo-preview", alt: "撮ったレシート", src: blobUrl(file) }));
     $("memo-text").value = "";
-    d.onclose = () => resolve(d.returnValue === "save" ? $("memo-text").value.trim() : null);
+    dFrom.set(null);
+    dTo.set(null);
+    refreshPlaces();
+    loadStations();
+    d.onclose = () => {
+      if (d.returnValue !== "save") return resolve(null);
+      const from = dFrom.get(), to = dTo.get();
+      resolve({ memo: $("memo-text").value.trim(), route: from || to ? { from, to } : null });
+    };
+    d.returnValue = "";
     d.showModal();
   });
 }
@@ -212,7 +240,7 @@ function needsCheck(r) {
   if (r.status !== "done") return r.status === "error";
   if (r.confidence && r.confidence !== "高") return true;
   if (!(r.amount > 0) || !r.category) return true;
-  if (r.section === "entertainment" && !r.attendees) return true;
+  if (r.section === "entertainment" && !hasGuests(r)) return true;
   return false;
 }
 function sortForReport(rows) {
@@ -312,7 +340,7 @@ function checkReason(r) {
   if (r.status === "error") return r.error || "読み取りに失敗";
   if (!(r.amount > 0)) return "金額";
   if (!r.category) return "区分";
-  if (r.section === "entertainment" && !r.attendees) return "出席者";
+  if (r.section === "entertainment" && !hasGuests(r)) return "出席者";
   return r.note || "読み取りの確認";
 }
 
@@ -347,6 +375,7 @@ function drawChoices() {
     drawChoices();
   });
   $("l-attendees").hidden = form.section !== "entertainment";
+  $("l-route").hidden = form.section !== "travel";
 }
 
 // 前に入れたもの（確認済み）を候補として出す
@@ -365,9 +394,65 @@ async function drawSuggestions(r) {
     $(id).replaceChildren(...values.map((v) =>
       el("button", { type: "button", class: "chip", onclick: () => ($(input).value = v) }, v)));
   fill("s-description", "f-description", pick("description", (x) => x.section === form.section));
-  fill("s-attendees", "f-attendees", pick("attendees"));
   fill("s-location", "f-location", pick("location"));
 }
+
+// 経路（出発・到着）
+let lastParen = "";
+const fFrom = placeField($("f-from"), $("s-from"), { history: () => placesCache, onPick: () => updateParen() });
+const fTo = placeField($("f-to"), $("s-to"), { history: () => placesCache, onPick: () => updateParen() });
+
+// 会食の相手（会社・名前の組を人数分）
+let guestHistory = new Map();
+function guestRow(g) {
+  const company = el("input", { type: "text", class: "g-company", placeholder: "会社名（例 ABC）", autocomplete: "off", "aria-label": "会社名" });
+  const name = el("input", { type: "text", class: "g-name", placeholder: "名前（例 Yamada）", autocomplete: "off", "aria-label": "名前" });
+  company.value = g.company || "";
+  name.value = g.name || "";
+  const row = el("div", { class: "guest" }, company, name,
+    el("button", { type: "button", class: "del", "aria-label": "この人を消す", onclick: () => {
+      row.remove();
+      if (!$("guest-rows").children.length) $("guest-rows").append(guestRow({}));
+      $("s-guests").replaceChildren();
+    } }, "×"));
+  const suggest = (input, values) => {
+    const q = input.value.trim().toLowerCase();
+    $("s-guests").replaceChildren(...values.filter((v) => v && v.toLowerCase().startsWith(q) && v !== input.value.trim()).slice(0, 8).map((v) => {
+      const b = el("button", { type: "button", class: "chip" }, v);
+      b.addEventListener("pointerdown", (e) => e.preventDefault());
+      b.addEventListener("click", () => {
+        input.value = v;
+        $("s-guests").replaceChildren();
+        if (input === company && !name.value) name.focus();
+      });
+      return b;
+    }));
+  };
+  const companies = () => [...guestHistory.keys()];
+  const names = () => [...(guestHistory.get(company.value.trim()) || [])];
+  for (const [input, values] of [[company, companies], [name, names]]) {
+    input.addEventListener("focus", () => suggest(input, values()));
+    input.addEventListener("input", () => suggest(input, values()));
+  }
+  return row;
+}
+function drawGuests(list) {
+  $("guest-rows").replaceChildren(...list.map(guestRow));
+  $("s-guests").replaceChildren();
+}
+function readGuests() {
+  return [...$("guest-rows").querySelectorAll(".guest")]
+    .map((row) => ({ company: row.querySelector(".g-company").value.trim(), name: row.querySelector(".g-name").value.trim() }))
+    .filter((g) => g.company || g.name);
+}
+$("add-guest").addEventListener("click", () => {
+  const rows = $("guest-rows");
+  const last = rows.lastElementChild;
+  const company = last?.querySelector(".g-company").value.trim() || "";
+  const row = guestRow({ company });
+  rows.append(row);
+  row.querySelector(company ? ".g-name" : ".g-company").focus();
+});
 
 async function renderReceipt() {
   const r = await db.get(view.id);
@@ -384,8 +469,17 @@ async function renderReceipt() {
   $("f-vendor").value = r.vendor || "";
   $("f-location").value = r.location || "Tokyo";
   $("f-description").value = r.description || "";
-  $("f-attendees").value = r.attendees || "";
   $("f-amount").value = r.amount || "";
+  const all = await db.all();
+  placesCache = pastPlaces(all.filter((x) => x.id !== r.id));
+  guestHistory = pastGuests(all.filter((x) => x.id !== r.id));
+  fFrom.set(r.route?.from);
+  fTo.set(r.route?.to);
+  lastParen = routeText(r.route) || r.memo || "";
+  const self = selfOf(s);
+  const guests = (r.guests || parseAttendees(r.attendees)).filter((g) => !(self && g.company === self.company && g.name === self.name));
+  drawGuests(guests.length ? guests : [{ company: "", name: "" }]);
+  $("self-hint").textContent = self ? `自分（${attendeesText([], self)}）は自動で入ります。変えるときは設定で。` : "設定で「自分」を入れておくと、毎回自動で入ります。";
   form.section = r.section || "other";
   form.category = r.category || "";
   form.tax = r.taxRate || "不明";
@@ -407,7 +501,9 @@ async function saveForm({ confirmed = true } = {}) {
     category: form.category,
     location: $("f-location").value.trim(),
     description: $("f-description").value.trim(),
-    attendees: form.section === "entertainment" ? $("f-attendees").value.trim() : "",
+    route: form.section === "travel" && (fFrom.get() || fTo.get()) ? { from: fFrom.get(), to: fTo.get() } : null,
+    guests: form.section === "entertainment" ? readGuests() : [],
+    attendees: form.section === "entertainment" ? attendeesText(readGuests(), selfOf(await settings())) : "",
     amount: Math.max(0, Math.round(Number($("f-amount").value) || 0)),
     taxRate: form.tax,
   });
@@ -448,6 +544,8 @@ async function renderSettings() {
   $("title").textContent = "設定";
   const s = await settings();
   $("api-key").value = s.apiKey || "";
+  $("self-company").value = s.selfCompany || "";
+  $("self-name").value = s.selfName || "";
   $("model").value = s.model || "claude-opus-5-5";
   $("tpl-status").textContent = template
     ? `読み込み済み：${template.fileName}（${template.info.employeeName || "名前なし"}）`
@@ -455,7 +553,8 @@ async function renderSettings() {
   $("tpl-status").style.color = template ? "var(--muted)" : "";
 }
 $("save-settings").addEventListener("click", async () => {
-  await db.kvSet("settings", { ...(await settings()), apiKey: $("api-key").value.trim(), model: $("model").value });
+  await db.kvSet("settings", { ...(await settings()), apiKey: $("api-key").value.trim(), model: $("model").value,
+    selfCompany: $("self-company").value.trim(), selfName: $("self-name").value.trim() });
   toast("保存しました");
   retryErrors();
   go({ name: "home" });
@@ -542,7 +641,11 @@ $("settle").addEventListener("click", async () => {
   btn.disabled = true;
   btn.textContent = "作成中…";
   try {
-    rows.forEach((r, i) => (r.ref = i + 1));
+    const self = selfOf(await settings());
+    rows.forEach((r, i) => {
+      r.ref = i + 1;
+      if (r.section === "entertainment" && r.guests) r.attendees = attendeesText(r.guests, self);
+    });
     const ym = m.replace("-", "");
     const who = template.info.employeeName || "";
     const suffix = who ? `_${who}` : "";
@@ -616,17 +719,10 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   retryPending();
 })();
 
-// あとから確認画面でメモを書き直したら、内容（Description）の「(メモ)」も合わせる
-{
-  let before = "";
-  $("f-memo").addEventListener("focus", () => (before = $("f-memo").value.trim()));
-  $("f-memo").addEventListener("change", () => {
-    const memo = $("f-memo").value.trim();
-    const d = $("f-description");
-    let base = d.value.trim();
-    if (before && base.endsWith(`(${before})`)) base = base.slice(0, -before.length - 2).trim();
-    d.value = memo ? (base ? `${base} (${memo})` : memo) : base;
-    if (form.section === "entertainment" && (!$("f-attendees").value.trim() || $("f-attendees").value.trim() === before)) $("f-attendees").value = memo;
-    before = memo;
-  });
+// あとから確認画面でメモ・経路を書き直したら、内容（Description）の「( )」も合わせる
+function updateParen() {
+  const next = routeText({ from: fFrom.get(), to: fTo.get() }) || $("f-memo").value.trim();
+  $("f-description").value = swapParen($("f-description").value, lastParen, next);
+  lastParen = next;
 }
+$("f-memo").addEventListener("change", updateParen);
